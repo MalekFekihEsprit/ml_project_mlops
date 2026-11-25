@@ -1,0 +1,137 @@
+import subprocess
+import sys
+from prefect import flow, task
+from model_pipeline import (
+    prepare_data,
+    train_model,
+    evaluate_model,
+    save_model,
+    load_model,
+)
+
+
+@task
+def install_dependencies():
+    print("Installation des dépendances...")
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"], check=True
+    )
+
+
+@task
+def format_code():
+    print("Formatage du code avec Black...")
+    subprocess.run(
+        ["black", "model_pipeline.py", "main.py", "pipeline_prefect.py"], check=True
+    )
+
+
+@task
+def check_quality():
+    print("Vérification de la qualité avec Flake8...")
+    subprocess.run(
+        [
+            "flake8",
+            "--max-line-length=120",
+            "model_pipeline.py",
+            "main.py",
+            "pipeline_prefect.py",
+        ],
+        check=False,
+    )
+
+
+@task
+def security_check():
+    print("Analyse de sécurité avec Bandit...")
+    subprocess.run(
+        ["bandit", "-r", "model_pipeline.py", "main.py", "pipeline_prefect.py"],
+        check=False,
+    )
+
+
+@task
+def run_unit_tests():
+    print("Exécution des tests unitaires...")
+    subprocess.run(["pytest", "test_model_pipeline.py", "-v"], check=True)
+
+
+@task
+def prepare_data_task():
+    return prepare_data("Churn_Modelling.csv")
+
+
+@task
+def train_model_task(x_train, y_train):
+    return train_model(x_train, y_train)
+
+
+@task
+def save_model_task(model):
+    save_model(model, "random_forest_model.joblib")
+
+
+@task
+def load_model_task():
+    return load_model("random_forest_model.joblib")
+
+
+@task
+def evaluate_model_task(model, x_test, y_test):
+    return evaluate_model(model, x_test, y_test)
+
+
+# ==========================FLOWS===============================
+@flow(name="ml-pipeline-code")
+def code_quality_flow():
+    format_code()
+    check_quality()
+    security_check()
+    run_unit_tests()
+
+
+@flow(name="ml-pipeline-all")
+def all_flow():
+    code_quality_flow()
+    x_train, x_test, y_train, y_test = prepare_data_task()
+    model = train_model_task(x_train, y_train)
+    save_model_task(model)
+    evaluate_model_task(model, x_test, y_test)
+
+
+@flow(name="ml-pipeline-train")
+def train_flow():
+    x_train, x_test, y_train, y_test = prepare_data_task()
+    model = train_model_task(x_train, y_train)
+    save_model_task(model)
+
+
+@flow(name="ml-pipeline-evaluate")
+def evaluate_flow():
+    model = load_model_task()
+    x_train, x_test, y_train, y_test = prepare_data_task()
+    evaluate_model_task(model, x_test, y_test)
+
+
+# ==========================CLIS===============================
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Lancement des flows Prefect")
+    parser.add_argument(
+        "--flow",
+        type=str,
+        choices=["all", "train", "evaluate", "code"],
+        required=True,
+        help="Flow à exécuter",
+    )
+    args = parser.parse_args()
+
+    if args.flow == "all":
+        all_flow()
+    elif args.flow == "train":
+        train_flow()
+    elif args.flow == "evaluate":
+        evaluate_flow()
+    elif args.flow == "code":
+        code_quality_flow()
