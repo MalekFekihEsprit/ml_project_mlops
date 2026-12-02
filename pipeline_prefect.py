@@ -11,6 +11,13 @@ from model_pipeline import (
 
 
 @task
+def fetch_code_from_git():
+    """Récupère la dernière version du code depuis GitHub."""
+    print("Récupération du code depuis Git...")
+    subprocess.run(["git", "pull", "origin", "main"], check=True)
+
+
+@task
 def install_dependencies():
     print("Installation des dépendances...")
     subprocess.run(
@@ -92,6 +99,8 @@ def code_quality_flow():
 
 @flow(name="ml-pipeline-all")
 def all_flow():
+    """Flow complet : Git -> Qualité -> Préparation -> Entraînement -> Sauvegarde -> Évaluation."""
+    fetch_code_from_git()
     code_quality_flow()
     x_train, x_test, y_train, y_test = prepare_data_task()
     model = train_model_task(x_train, y_train)
