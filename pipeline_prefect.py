@@ -81,7 +81,11 @@ def save_model_task(model):
 @task
 def load_model_task():
     return load_model("random_forest_model.joblib")
-
+@task
+def run_api_task():
+    """Lance l'API FastAPI avec Uvicorn."""
+    print("Lancement de l'API FastAPI sur le port 8000...")
+    subprocess.run(["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"], check=True)
 
 @task
 def evaluate_model_task(model, x_test, y_test):
@@ -121,19 +125,16 @@ def evaluate_flow():
     x_train, x_test, y_train, y_test = prepare_data_task()
     evaluate_model_task(model, x_test, y_test)
 
+@flow(name="ml-pipeline-api")
+def api_flow():
+    """Flow pour lancer l'API REST."""
+    run_api_task()
 
 # ==========================CLIS===============================
 if __name__ == "__main__":
     import argparse
-
     parser = argparse.ArgumentParser(description="Lancement des flows Prefect")
-    parser.add_argument(
-        "--flow",
-        type=str,
-        choices=["all", "train", "evaluate", "code"],
-        required=True,
-        help="Flow à exécuter",
-    )
+    parser.add_argument("--flow", type=str, choices=["all", "train", "evaluate", "code", "api"], required=True, help="Flow à exécuter")
     args = parser.parse_args()
 
     if args.flow == "all":
@@ -144,3 +145,5 @@ if __name__ == "__main__":
         evaluate_flow()
     elif args.flow == "code":
         code_quality_flow()
+    elif args.flow == "api":
+        api_flow()
