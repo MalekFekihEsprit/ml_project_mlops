@@ -81,11 +81,71 @@ def save_model_task(model):
 @task
 def load_model_task():
     return load_model("random_forest_model.joblib")
+
+
 @task
 def run_api_task():
     """Lance l'API FastAPI avec Uvicorn."""
     print("Lancement de l'API FastAPI sur le port 8000...")
-    subprocess.run(["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"], check=True)
+    subprocess.run(
+        ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"], check=True
+    )
+
+
+@task
+def cleanup_environment_task():
+    """Nettoie les processus et conteneurs qui utilisent le port 8000."""
+    print("Nettoyage de l'environnement (libération du port 8000)...")
+    # 1. Arrêter et supprimer le conteneur Docker s'il existe
+    subprocess.run(
+        ["docker", "stop", "mon_api_conteneur"], check=False, capture_output=True
+    )
+    subprocess.run(
+        ["docker", "rm", "mon_api_conteneur"], check=False, capture_output=True
+    )
+
+    # 2. Tuer les processus Uvicorn locaux résiduels (si lancés manuellement)
+    subprocess.run(["pkill", "-f", "uvicorn"], check=False, capture_output=True)
+    print("Nettoyage terminé.")
+
+
+@task
+def docker_build_task():
+    """Construit l'image Docker."""
+    print("Construction de l'image Docker...")
+    subprocess.run(
+        ["docker", "build", "-t", "malek_fekih_4das8_mlops", "."], check=True
+    )
+
+
+@task
+def docker_push_task():
+    """Pousse l'image sur Docker Hub (nécessite d'être connecté)."""
+    print("Push de l'image sur Docker Hub...")
+    # Remplace par ton username Docker Hub réel
+    image_name = "malekfekihesprit/malek_fekih_4das8_mlops:latest"
+    subprocess.run(["docker", "tag", "malek_fekih_4das8_mlops", image_name], check=True)
+    subprocess.run(["docker", "push", image_name], check=True)
+
+
+@task
+def docker_run_task():
+    """Lance le conteneur Docker."""
+    print("Lancement du conteneur Docker...")
+    subprocess.run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "-p",
+            "8000:8000",
+            "--name",
+            "mon_api_conteneur",
+            "malek_fekih_4das8_mlops",
+        ],
+        check=True,
+    )
+
 
 @task
 def evaluate_model_task(model, x_test, y_test):
@@ -125,16 +185,35 @@ def evaluate_flow():
     x_train, x_test, y_train, y_test = prepare_data_task()
     evaluate_model_task(model, x_test, y_test)
 
+
 @flow(name="ml-pipeline-api")
 def api_flow():
     """Flow pour lancer l'API REST."""
+    cleanup_environment_task()  # <--- LIGNE AJOUTÉE
     run_api_task()
+
+
+@flow(name="ml-pipeline-cd")
+def cd_flow():
+    """Flow pour le déploiement continu (CD)."""
+    cleanup_environment_task()  # <--- LIGNE AJOUTÉE
+    docker_build_task()
+    docker_push_task()
+    docker_run_task()
+
 
 # ==========================CLIS===============================
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Lancement des flows Prefect")
-    parser.add_argument("--flow", type=str, choices=["all", "train", "evaluate", "code", "api"], required=True, help="Flow à exécuter")
+    parser.add_argument(
+        "--flow",
+        type=str,
+        choices=["all", "train", "evaluate", "code", "api", "cd"],
+        required=True,
+        help="Flow à exécuter",
+    )
     args = parser.parse_args()
 
     if args.flow == "all":
@@ -147,3 +226,5 @@ if __name__ == "__main__":
         code_quality_flow()
     elif args.flow == "api":
         api_flow()
+    elif args.flow == "cd":
+        cd_flow()

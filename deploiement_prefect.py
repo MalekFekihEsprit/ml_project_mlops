@@ -1,4 +1,4 @@
-from pipeline_prefect import all_flow, train_flow, evaluate_flow, code_quality_flow
+from pipeline_prefect import all_flow, train_flow, evaluate_flow, code_quality_flow, api_flow, cd_flow
 
 if __name__ == "__main__":
     all_flow.serve(
@@ -23,4 +23,14 @@ if __name__ == "__main__":
         name="ml-pipeline-code-deployment",
         cron="0 1 * * *",
         tags=["code-quality", "mlops"]
+    )
+    
+    api_flow.serve(
+        name="ml-pipeline-api-deployment",
+        tags=["api", "mlops"]
+    )
+
+    cd_flow.serve(
+        name="ml-pipeline-cd-deployment",
+        tags=["cd", "mlops"]
     )
